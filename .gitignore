@@ -1,0 +1,9 @@
+/target
+enwiktionary-*.xml-p*
+definitions.txt
+.*.tmp
+*~
+.vscode
+.vs
+*.txtree
+/taxa.txt
