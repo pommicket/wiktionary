@@ -1,6 +1,6 @@
 /target
 enwiktionary-*.xml-p*
-definitions.txt
+*definitions.txt*
 .*.tmp
 *~
 .vscode
