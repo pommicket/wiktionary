@@ -66,7 +66,6 @@ enum Section {
 	Conjunction,
 	PrepositionalPhrase,
 	Proverb,
-	Idiom,
 	Phrase,
 	Suffix,
 	Prefix,
@@ -80,7 +79,6 @@ enum Section {
 	PunctuationMark,
 	DiacriticalMark,
 	Determiner,
-	Participle,
 	Particle,
 	Contraction,
 	Letter,
@@ -97,7 +95,8 @@ impl Section {
 			"Adjective" | "Proper adjective" | "Adjectives" => Adjective,
 			"Noun" => Noun,
 			"Proper noun" => ProperNoun,
-			"Verb" | "Verb phrase" | "Verb form" => Verb,
+			// All but Verb are not used enough to warrant their own categories
+			"Verb" | "Verb phrase" | "Verb form" | "Participle" => Verb,
 			"Adverbial phrase" | "Adverb" => Adverb,
 			"Interjection" => Interjection,
 			"Conjunction" => Conjunction,
@@ -109,20 +108,18 @@ impl Section {
 			"Infix" => Infix,
 			"Interfix" => Interfix,
 			"Pronoun" => Pronoun,
-			"Phrase" => Phrase,
-			"Symbol" => Symbol,
+			// Idiom is not used enough to warrant its own category (only appears 12 times)
+			"Phrase" | "Idiom" => Phrase,
+			"Symbol" | "Cuneiform sign" | "Iteration mark" => Symbol,
 			"Preposition" => Preposition,
 			"Punctuation mark" => PunctuationMark,
-			"Diacritical mark" => DiacriticalMark,
+			"Diacritical mark" | "Diacritic" => DiacriticalMark,
 			"Article" | "Determiner" => Determiner,
-			"Participle" => Participle,
 			"Particle" => Particle,
 			"Contraction" => Contraction,
-			"Idiom" => Idiom,
 			"Letter" => Letter,
-			"Affix" | "Combining form" => Affix,
-			// currently at least ev (abbr. for even, ever, every) has this designation
-			"Multiple parts of speech" => UnknownPoS,
+			"Affix" | "Combining form" | "Simulfix" => Affix,
+			"Multiple parts of speech" | "Syllable" => UnknownPoS,
 			// 20250701 erroneously has "Proper noun 1" and "Proper Noun" and "Proper"
 			"Proper" | "Proper Noun" => ProperNoun,
 			x if x.starts_with("Proper noun ") => ProperNoun,
@@ -185,11 +182,37 @@ impl Section {
 			| "Declension"
 			| "Synonyms and related terms"
 			| "Additional notes"
-			| "Related vocabulary" => NotDefinition,
-			x if x.starts_with("Pronunciation") || x.starts_with("Etymology") => NotDefinition,
+			| "Related vocabulary"
+			| "Glyph origin"
+			| "Han character"
+			| "Derived characters"
+			| "Related characters"
+			| "Related symbols"
+			| "Design"
+			| "Forms"
+			| "Ligature"
+			| "Derived signs"
+			| "Derived symbols"
+			| "Derived glyphs"
+			| "Production"
+			| "Example"
+			| "Origin"
+			| "Bibliography"
+			| "Formation"
+			| "Derived Characters"
+			| "Composition"
+			| "Depiction"
+			| "Derived forms" => NotDefinition,
+			x if x.starts_with("Pronunciation")
+				|| x.starts_with("Etymology")
+				|| x.starts_with("Terms suffixed with ")
+				|| x.starts_with("Symbol origin") =>
+			{
+				NotDefinition
+			}
 			// mistakes that exist in 20250701 dump
 			"Alternate forms" | "English" | "Etymyology" | "See Also" | "Usage Notes"
-			| "Translate" => NotDefinition,
+			| "Translate" | "Etymolohy" | "Derived chracters" => NotDefinition,
 			_ => {
 				eprintln!("\x1b[1mUnrecognized section {section}\x1b[0m (in page {title})");
 				return None;
@@ -208,7 +231,6 @@ impl Section {
 			Conjunction => "conjunction",
 			PrepositionalPhrase => "phrase.prepositional",
 			Proverb => "phrase.proverb",
-			Idiom => "phrase.idiom",
 			Phrase => "phrase",
 			Suffix => "affix.suffix",
 			Prefix => "affix.prefix",
@@ -218,14 +240,13 @@ impl Section {
 			Affix => "affix",
 			Pronoun => "pronoun",
 			Symbol => "symbol",
+			PunctuationMark => "symbol.punctuation",
+			Letter => "symbol.letter",
+			DiacriticalMark => "symbol.diacritic",
 			Preposition => "preposition",
-			PunctuationMark => "punctuation",
-			DiacriticalMark => "diacritic",
 			Determiner => "determiner",
-			Participle => "participle",
 			Particle => "particle",
 			Contraction => "contraction",
-			Letter => "letter",
 			Number => "number",
 			UnknownPoS => "unknown",
 			NotDefinition => panic!(),
@@ -233,7 +254,11 @@ impl Section {
 	}
 }
 
-fn parse_xml(reader: impl BufRead, output: &mut Definitions) -> Result<(), Box<dyn Error>> {
+fn parse_xml(
+	reader: impl BufRead,
+	output: &mut Definitions,
+	language: &str,
+) -> Result<(), Box<dyn Error>> {
 	let mut config = xml::reader::ParserConfig::default();
 	config.cdata_to_characters = true;
 	#[derive(Debug, Clone, Copy)]
@@ -281,52 +306,54 @@ fn parse_xml(reader: impl BufRead, output: &mut Definitions) -> Result<(), Box<d
 				if name.local_name == "page" {
 					title.clear();
 				} else if name.local_name == "text" {
-					if ns == 0
-						&& let Some(eng_start) = body.find("==English==\n")
-					{
-						let mut curr_section = None;
-						let eng = &body[eng_start..];
-						let eng_end = eng
-							.as_bytes()
-							.windows(4)
-							.position(|w| w.starts_with(b"\n==") && w[3] != b'=')
-							.unwrap_or(eng.len());
-						let eng = &eng[..eng_end];
-						for (i, w) in eng.as_bytes().windows(3).enumerate() {
-							if w == b"\n==" && eng.get(i + 3..i + 4) == Some("=") {
-								let mut section = &eng[i + 3..];
-								while let Some(s) = section.strip_prefix('=') {
-									section = s;
-								}
-								let Some((section, _)) = section
-									.split_once('\n')
-									.and_then(|(first_line, _)| first_line.split_once('='))
-								else {
-									continue;
-								};
-								curr_section = Section::from_name(section, &title);
-								continue;
+					let body = std::mem::take(&mut body);
+					if ns != 0 {
+						continue;
+					}
+					let Some(lang_start) = body.find(&format!("=={language}==\n")) else {
+						continue;
+					};
+					let mut curr_section = None;
+					let lang = &body[lang_start..];
+					let lang_end = lang
+						.as_bytes()
+						.windows(4)
+						.position(|w| w.starts_with(b"\n==") && w[3] != b'=')
+						.unwrap_or(lang.len());
+					let lang = &lang[..lang_end];
+					for (i, w) in lang.as_bytes().windows(3).enumerate() {
+						if w == b"\n==" && lang.get(i + 3..i + 4) == Some("=") {
+							let mut section = &lang[i + 3..];
+							while let Some(s) = section.strip_prefix('=') {
+								section = s;
 							}
-							if curr_section == Some(Section::NotDefinition) {
+							let Some((section, _)) = section
+								.split_once('\n')
+								.and_then(|(first_line, _)| first_line.split_once('='))
+							else {
 								continue;
-							}
-							if w != b"\n# " {
-								continue;
-							}
-							let definition =
-								eng[i + 3..].split_once('\n').map_or(&eng[i + 3..], |x| x.0);
-							let definition = remove_comments(definition);
-							if curr_section.is_none() {
+							};
+							curr_section = Section::from_name(section, &title);
+							continue;
+						}
+						if curr_section == Some(Section::NotDefinition) {
+							continue;
+						}
+						if w != b"\n# " {
+							continue;
+						}
+						let definition = lang[i + 3..]
+							.split_once('\n')
+							.map_or(&lang[i + 3..], |x| x.0);
+						let definition = remove_comments(definition);
+						let curr_section = curr_section.unwrap_or_else(|| {
+							if false {
 								eprintln!("\x1b[1mMissing part of speech\x1b[0m for {title}");
 							}
-							output.add_definition(
-								&title[..],
-								curr_section.unwrap_or(Section::UnknownPoS),
-								&definition,
-							);
-						}
+							Section::UnknownPoS
+						});
+						output.add_definition(&title[..], curr_section, &definition);
 					}
-					body.clear();
 				} else if name.local_name == "ns" {
 					ns = ns_str.parse().unwrap_or(1);
 				}
@@ -338,14 +365,17 @@ fn parse_xml(reader: impl BufRead, output: &mut Definitions) -> Result<(), Box<d
 }
 
 pub fn definitions(args: Vec<String>) -> Result<(), Box<dyn Error>> {
-	let mut output = Definitions::default();
 	let mut files: Vec<String> = vec![];
 	for arg in args {
 		if arg == "-h" || arg == "--help" {
 			println!("Usage: {} definitions [FILES]", env!("CARGO_PKG_NAME"));
-			println!("    Extract English-language definitions from Wiktionary");
-			println!("    data dump files, writing output to definitions.txt.");
-			println!("    Each line of the output file is of the format: Word  Definition");
+			println!("    Extract English-language and Translingual definitions from Wiktionary");
+			println!(
+				"    data dump files, writing output to en-definitions.txt and trans-definitions.txt."
+			);
+			println!(
+				"    Each line of the output file is of the format: Word  Part_of_Speech Definition"
+			);
 			println!(
 				"    Note the two spaces—this avoids ambiguity when the word contains a space."
 			);
@@ -400,17 +430,22 @@ pub fn definitions(args: Vec<String>) -> Result<(), Box<dyn Error>> {
 			return Err("Aborted.".into());
 		}
 	}
-	for input_filename in &files {
-		let input = File::open(input_filename)
-			.map_err(|e| format!("Couldn't open {input_filename}: {e}"))?;
-		let reader = BufReader::new(input);
-		println!("Parsing {input_filename}...");
-		parse_xml(reader, &mut output)
-			.map_err(|e| format!("Couldn't parse {input_filename}: {e}"))?;
+	for (lang, abbrev) in [("English", "en"), ("Translingual", "trans")] {
+		let mut output = Definitions::default();
+		for input_filename in &files {
+			let input = File::open(input_filename)
+				.map_err(|e| format!("Couldn't open {input_filename}: {e}"))?;
+			let reader = BufReader::new(input);
+			println!("({lang}) Parsing {input_filename}...");
+			parse_xml(reader, &mut output, lang)
+				.map_err(|e| format!("Couldn't parse {input_filename}: {e}"))?;
+		}
+		println!("Sorting {} definitions...", output.definitions.len());
+		output.sort();
+		crate::do_write(&format!("{abbrev}-definitions.txt"), |writer| {
+			output.write_to(writer)
+		})?;
 	}
-	println!("Sorting {} definitions...", output.definitions.len());
-	output.sort();
-	crate::do_write("definitions.txt", |writer| output.write_to(writer))?;
 	println!("Done!");
 	Ok(())
 }
