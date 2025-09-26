@@ -1,6 +1,14 @@
 #!/usr/bin/env python3
 import regex
 
+# Parse TXTREE from Catalogue of Life
+#  https://www.catalogueoflife.org/data/download
+# To use this script:
+# - Manually remove all non-animal species (not too hard since animalia is the 1st kingdom)
+# - Save that as animalia.txtree
+# - Run script, ignoring all the warnings about weird lines so long as there aren't too many.
+# - Get output in taxa.txt
+
 high_taxon_regex = regex.compile(r'^[A-Z](-|\p{L})+$')
 species_regex = regex.compile(r"^(\p{Ll}|\p{Nd})(-|\p{L}|\p{Nd}|\.|')*$", flags=regex.U)
 parenthetical_regex = regex.compile(r' \((\w|\.)+\) ')
