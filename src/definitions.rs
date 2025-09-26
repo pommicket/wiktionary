@@ -364,7 +364,7 @@ fn parse_xml(
 	Ok(())
 }
 
-pub fn definitions(args: Vec<String>) -> Result<(), Box<dyn Error>> {
+pub fn main(args: Vec<String>) -> Result<(), Box<dyn Error>> {
 	let mut files: Vec<String> = vec![];
 	for arg in args {
 		if arg == "-h" || arg == "--help" {
