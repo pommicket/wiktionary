@@ -3,8 +3,8 @@ use std::fs::File;
 use std::io::BufWriter;
 use std::process::ExitCode;
 
-mod definitions;
 mod animalia;
+mod definitions;
 
 fn do_write<W, E: Error>(path: &str, write_func: W) -> Result<(), Box<dyn Error>>
 where
