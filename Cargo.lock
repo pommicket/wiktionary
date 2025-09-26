@@ -3,7 +3,7 @@
 version = 4
 
 [[package]]
-name = "wicopy"
+name = "wiktionary"
 version = "0.1.0"
 dependencies = [
  "xml",

@@ -25,7 +25,8 @@ fn try_main() -> Result<(), Box<dyn Error>> {
 	let mut args = std::env::args_os().skip(1);
 	let command = args.next();
 	let no_command = "No command specified. Commands available:
-- definitions";
+- definitions
+- animalia";
 	let Some(command) = command else {
 		return Err(no_command.into());
 	};

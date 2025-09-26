@@ -1,4 +1,4 @@
-# wicopy
+# wiktionary
 
 Various miscellaneous scripts for parsing [wiktionary data dumps](https://dumps.wikimedia.org/enwiktionary/).
 
